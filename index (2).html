@@ -1,0 +1,85 @@
+<div id="mobile-pad" style="position:fixed;inset:0;pointer-events:none;z-index:9999;">
+  <div id="m-stick" style="position:fixed;left:18px;bottom:22px;width:120px;height:120px;border-radius:50%;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.35);pointer-events:auto;touch-action:none;">
+    <div id="m-knob" style="position:fixed;left:53px;bottom:57px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.7);pointer-events:none;"></div>
+  </div>
+  <div style="position:fixed;right:16px;bottom:22px;display:grid;grid-template-columns:repeat(2,56px);gap:8px;pointer-events:auto;">
+    <button data-key="Space" data-code="Space" style="height:56px;border-radius:14px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.35);">Zıpla</button>
+    <button data-key="e" data-code="KeyE" style="height:56px;border-radius:14px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.35);">E</button>
+    <button data-key="c" data-code="KeyC" style="height:56px;border-radius:14px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.35);">C</button>
+    <button data-key="m" data-code="KeyM" style="height:56px;border-radius:14px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.35);">M</button>
+  </div>
+</div>
+<script>
+(() => {
+  const sendKey = (type, key, code) => {
+    window.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true }));
+  };
+
+  // Sağ taraf: parmakla sürükleyince fare hareketi (kamera) üretir
+  let lookId = null, lx = 0, ly = 0;
+  window.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch" && e.clientX > window.innerWidth * 0.42 && !e.target.closest("#mobile-pad")) {
+      lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
+    }
+  }, { passive: true });
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerId === lookId) {
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      const target = document.querySelector("canvas") || window;
+      target.dispatchEvent(new MouseEvent("mousemove", { movementX: dx * 1.6, movementY: dy * 1.6, clientX: e.clientX, clientY: e.clientY, bubbles: true }));
+    }
+  }, { passive: true });
+  const clearLook = (e) => { if (e.pointerId === lookId) lookId = null; };
+  window.addEventListener("pointerup", clearLook);
+  window.addEventListener("pointercancel", clearLook);
+
+  // Sol joystick: WASD tuşlarına çevirir
+  const stick = document.getElementById("m-stick");
+  const knob = document.getElementById("m-knob");
+  let activeDirs = new Set();
+  const dirMap = { w: ["w","KeyW"], s: ["s","KeyS"], a: ["a","KeyA"], d: ["d","KeyD"] };
+  const setDirs = (next) => {
+    for (const k of activeDirs) if (!next.has(k)) sendKey("keyup", dirMap[k][0], dirMap[k][1]);
+    for (const k of next) if (!activeDirs.has(k)) sendKey("keydown", dirMap[k][0], dirMap[k][1]);
+    activeDirs = next;
+  };
+  let sId = null;
+  stick.addEventListener("pointerdown", (e) => { sId = e.pointerId; stick.setPointerCapture(sId); moveStick(e); });
+  stick.addEventListener("pointermove", (e) => { if (e.pointerId === sId) moveStick(e); });
+  const resetStick = (e) => {
+    if (e && e.pointerId !== sId) return;
+    sId = null;
+    knob.style.transform = "translate(0px,0px)";
+    setDirs(new Set());
+  };
+  stick.addEventListener("pointerup", resetStick);
+  stick.addEventListener("pointercancel", resetStick);
+  function moveStick(e) {
+    const r = stick.getBoundingClientRect();
+    let dx = e.clientX - (r.left + r.width / 2);
+    let dy = e.clientY - (r.top + r.height / 2);
+    const dist = Math.hypot(dx, dy);
+    const max = 36;
+    if (dist > max) { dx = dx / dist * max; dy = dy / dist * max; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+    const next = new Set();
+    if (dy < -12) next.add("w");
+    if (dy > 12) next.add("s");
+    if (dx < -12) next.add("a");
+    if (dx > 12) next.add("d");
+    setDirs(next);
+  }
+
+  // Eylem butonları
+  document.querySelectorAll("#mobile-pad button[data-key]").forEach((btn) => {
+    const key = btn.dataset.key, code = btn.dataset.code;
+    btn.addEventListener("pointerdown", (e) => { e.stopPropagation(); sendKey("keydown", key, code); });
+    const up = (e) => { e.stopPropagation(); sendKey("keyup", key, code); };
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("pointerleave", up);
+  });
+})();
+</script>
